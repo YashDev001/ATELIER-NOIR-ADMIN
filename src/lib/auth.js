@@ -1,8 +1,8 @@
-import { PrismaAdapter } from "@next-auth/prisma-adapter";
 import CredentialsProvider from "next-auth/providers/credentials";
 import GoogleProvider from "next-auth/providers/google";
 import bcrypt from "bcryptjs";
-import prisma from "@/lib/prisma";
+import connectDB from "@/lib/db";
+import User from "@/models/User";
 import { sendEmail } from "@/lib/mailer";
 import { welcomeEmailTemplate } from "@/lib/email-templates";
 
@@ -18,9 +18,10 @@ const providers = [
         throw new Error("Email and password are required.");
       }
 
-      const user = await prisma.user.findUnique({
-        where: { email: credentials.email.toLowerCase().trim() },
-      });
+      await connectDB();
+      const user = await User.findOne({
+        email: credentials.email.toLowerCase().trim(),
+      }).lean();
 
       if (!user || !user.password) {
         throw new Error("Invalid email or password.");
@@ -32,7 +33,7 @@ const providers = [
       }
 
       return {
-        id: user.id,
+        id: user._id.toString(),
         name: user.name,
         email: user.email,
         role: user.role,
@@ -52,7 +53,6 @@ if (process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET) {
 }
 
 export const authOptions = {
-  adapter: PrismaAdapter(prisma),
   session: {
     strategy: "jwt",
   },
@@ -61,17 +61,40 @@ export const authOptions = {
   },
   providers,
   callbacks: {
+    async signIn({ user, account }) {
+      if (account?.provider === "google" && user?.email) {
+        await connectDB();
+        const email = user.email.toLowerCase().trim();
+        let existing = await User.findOne({ email });
+        if (!existing) {
+          existing = await User.create({
+            name: user.name,
+            email,
+            image: user.image,
+            role: "CUSTOMER",
+          });
+          sendEmail({
+            to: email,
+            subject: "Welcome to ATELIER NOIR",
+            html: welcomeEmailTemplate({ name: user.name }),
+          }).catch((err) => console.error("Welcome email failed:", err));
+        }
+        user.id = existing._id.toString();
+        user.role = existing.role;
+      }
+      return true;
+    },
     async jwt({ token, user }) {
       if (user) {
         token.id = user.id;
         token.role = user.role || "CUSTOMER";
       } else if (token.email && !token.role) {
-        const dbUser = await prisma.user.findUnique({
-          where: { email: token.email },
-          select: { id: true, role: true },
-        });
+        await connectDB();
+        const dbUser = await User.findOne({ email: token.email })
+          .select("_id role")
+          .lean();
         if (dbUser) {
-          token.id = dbUser.id;
+          token.id = dbUser._id.toString();
           token.role = dbUser.role;
         }
       }
@@ -83,21 +106,6 @@ export const authOptions = {
         session.user.role = token.role || "CUSTOMER";
       }
       return session;
-    },
-  },
-  events: {
-    async createUser({ user }) {
-      if (user?.email) {
-        try {
-          await sendEmail({
-            to: user.email,
-            subject: "Welcome to ATELIER NOIR",
-            html: welcomeEmailTemplate({ name: user.name }),
-          });
-        } catch (err) {
-          console.error("Failed to send welcome email:", err);
-        }
-      }
     },
   },
   secret: process.env.NEXTAUTH_SECRET,

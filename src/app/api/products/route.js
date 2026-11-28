@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import prisma from "@/lib/prisma";
+import connectDB from "@/lib/db";
+import Product from "@/models/Product";
 import { requireAdmin } from "@/lib/api-helpers";
 import { slugify } from "@/lib/utils";
 
@@ -7,10 +8,13 @@ export async function GET() {
   const { errorResponse } = await requireAdmin();
   if (errorResponse) return errorResponse;
 
-  const products = await prisma.product.findMany({
-    include: { variants: true },
-    orderBy: { createdAt: "desc" },
-  });
+  await connectDB();
+  const docs = await Product.find().sort({ createdAt: -1 }).lean();
+  const products = docs.map((p) => ({
+    ...p,
+    id: p._id.toString(),
+    variants: (p.variants || []).map((v) => ({ ...v, id: v._id.toString() })),
+  }));
   return NextResponse.json({ products });
 }
 
@@ -42,38 +46,34 @@ export async function POST(req) {
       );
     }
 
+    await connectDB();
     const baseSlug = slugify(name);
-    const existing = await prisma.product.findUnique({ where: { slug: baseSlug } });
+    const existing = await Product.findOne({ slug: baseSlug }).select("_id").lean();
     const slug = existing ? `${baseSlug}-${Date.now().toString().slice(-4)}` : baseSlug;
 
-    const product = await prisma.product.create({
-      data: {
-        name,
-        slug,
-        description,
-        fabric: fabric || null,
-        careInstructions: careInstructions || null,
-        category,
-        price: Number(price),
-        compareAtPrice: compareAtPrice ? Number(compareAtPrice) : null,
-        images: Array.isArray(images) ? images : [],
-        status: status === "DRAFT" ? "DRAFT" : "ACTIVE",
-        isTrending: Boolean(isTrending),
-        isFeatured: Boolean(isFeatured),
-        variants: {
-          create: (variants || []).map((v, idx) => ({
-            size: v.size || "M",
-            colorName: v.colorName || "Black",
-            colorHex: v.colorHex || "#111111",
-            sku: v.sku || `${slug.toUpperCase().slice(0, 6)}-${idx}-${Date.now().toString().slice(-3)}`,
-            stock: Number(v.stock || 0),
-          })),
-        },
-      },
-      include: { variants: true },
+    const product = await Product.create({
+      name,
+      slug,
+      description,
+      fabric: fabric || "",
+      careInstructions: careInstructions || "",
+      category,
+      price: Number(price),
+      compareAtPrice: compareAtPrice ? Number(compareAtPrice) : null,
+      images: Array.isArray(images) ? images : [],
+      status: status === "DRAFT" ? "DRAFT" : "ACTIVE",
+      isTrending: Boolean(isTrending),
+      isFeatured: Boolean(isFeatured),
+      variants: (variants || []).map((v, idx) => ({
+        size: v.size || "M",
+        colorName: v.colorName || "Black",
+        colorHex: v.colorHex || "#111111",
+        sku: v.sku || `${slug.toUpperCase().slice(0, 6)}-${idx}-${Date.now().toString().slice(-3)}`,
+        stock: Number(v.stock || 0),
+      })),
     });
 
-    return NextResponse.json({ product }, { status: 201 });
+    return NextResponse.json({ product: product.toJSON() }, { status: 201 });
   } catch (error) {
     console.error("POST /api/products error:", error);
     return NextResponse.json({ error: "Failed to create product." }, { status: 500 });

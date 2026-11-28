@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import prisma from "@/lib/prisma";
+import connectDB from "@/lib/db";
+import Product from "@/models/Product";
 import { requireAdmin } from "@/lib/api-helpers";
 
 export async function PATCH(req, { params }) {
@@ -7,6 +8,7 @@ export async function PATCH(req, { params }) {
   if (errorResponse) return errorResponse;
 
   try {
+    await connectDB();
     const { id } = await params;
     const body = await req.json();
     const {
@@ -24,40 +26,35 @@ export async function PATCH(req, { params }) {
       variants,
     } = body;
 
-    const data = {};
-    if (name !== undefined) data.name = name;
-    if (description !== undefined) data.description = description;
-    if (fabric !== undefined) data.fabric = fabric;
-    if (careInstructions !== undefined) data.careInstructions = careInstructions;
-    if (category !== undefined) data.category = category;
-    if (price !== undefined) data.price = Number(price);
+    const update = {};
+    if (name !== undefined) update.name = name;
+    if (description !== undefined) update.description = description;
+    if (fabric !== undefined) update.fabric = fabric;
+    if (careInstructions !== undefined) update.careInstructions = careInstructions;
+    if (category !== undefined) update.category = category;
+    if (price !== undefined) update.price = Number(price);
     if (compareAtPrice !== undefined)
-      data.compareAtPrice = compareAtPrice ? Number(compareAtPrice) : null;
-    if (images !== undefined) data.images = images;
-    if (status !== undefined) data.status = status;
-    if (isTrending !== undefined) data.isTrending = Boolean(isTrending);
-    if (isFeatured !== undefined) data.isFeatured = Boolean(isFeatured);
-
+      update.compareAtPrice = compareAtPrice ? Number(compareAtPrice) : null;
+    if (images !== undefined) update.images = images;
+    if (status !== undefined) update.status = status;
+    if (isTrending !== undefined) update.isTrending = Boolean(isTrending);
+    if (isFeatured !== undefined) update.isFeatured = Boolean(isFeatured);
     if (Array.isArray(variants)) {
-      await prisma.productVariant.deleteMany({ where: { productId: id } });
-      data.variants = {
-        create: variants.map((v, idx) => ({
-          size: v.size || "M",
-          colorName: v.colorName || "Black",
-          colorHex: v.colorHex || "#111111",
-          sku: v.sku || `SKU-${id.slice(-4)}-${idx}-${Date.now().toString().slice(-3)}`,
-          stock: Number(v.stock || 0),
-        })),
-      };
+      update.variants = variants.map((v, idx) => ({
+        size: v.size || "M",
+        colorName: v.colorName || "Black",
+        colorHex: v.colorHex || "#111111",
+        sku: v.sku || `SKU-${id.slice(-4)}-${idx}-${Date.now().toString().slice(-3)}`,
+        stock: Number(v.stock || 0),
+      }));
     }
 
-    const product = await prisma.product.update({
-      where: { id },
-      data,
-      include: { variants: true },
-    });
+    const product = await Product.findByIdAndUpdate(id, update, { new: true });
+    if (!product) {
+      return NextResponse.json({ error: "Product not found." }, { status: 404 });
+    }
 
-    return NextResponse.json({ product });
+    return NextResponse.json({ product: product.toJSON() });
   } catch (error) {
     console.error("PATCH /api/products/[id] error:", error);
     return NextResponse.json({ error: "Failed to update product." }, { status: 500 });
@@ -68,7 +65,8 @@ export async function DELETE(req, { params }) {
   const { errorResponse } = await requireAdmin();
   if (errorResponse) return errorResponse;
 
+  await connectDB();
   const { id } = await params;
-  await prisma.product.delete({ where: { id } });
+  await Product.findByIdAndDelete(id);
   return NextResponse.json({ success: true });
 }

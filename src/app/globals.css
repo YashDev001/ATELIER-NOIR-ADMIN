@@ -25,7 +25,7 @@
   }
 
   * {
-    @apply border-[#E5E7EB];
+    @apply border-[#E5E7EB] dark:border-[#1F2937];
   }
 
   html,
@@ -39,8 +39,34 @@
     font-size: 15px;
     line-height: 1.5;
     -webkit-font-smoothing: antialiased;
-    @apply selection:bg-[#4F46E5] selection:text-white;
+    @apply selection:bg-[#4F46E5] selection:text-white dark:bg-[#0B0F19] dark:text-[#F9FAFB];
   }
+}
+
+/* Global dark mode surface overrides for cards, tables, and headers */
+.dark .bg-white {
+  background-color: #111827 !important;
+  color: #F9FAFB;
+}
+.dark .bg-\[\#F9FAFB\],
+.dark .bg-\[\#FAFAFA\] {
+  background-color: #0F172A !important;
+}
+.dark .text-\[\#111827\] {
+  color: #F9FAFB !important;
+}
+.dark .text-\[\#374151\],
+.dark .text-\[\#4B5563\] {
+  color: #D1D5DB !important;
+}
+.dark .text-\[\#6B7280\] {
+  color: #9CA3AF !important;
+}
+.dark .border-\[\#E5E7EB\] {
+  border-color: #1F2937 !important;
+}
+.dark .hover\:bg-\[\#F9FAFB\]:hover {
+  background-color: #1E293B !important;
 }
 
 .tabular-nums {

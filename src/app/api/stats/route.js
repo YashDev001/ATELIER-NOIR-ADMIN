@@ -1,10 +1,14 @@
 import { NextResponse } from "next/server";
-import prisma from "@/lib/prisma";
+import connectDB from "@/lib/db";
+import Order from "@/models/Order";
+import Product from "@/models/Product";
 import { requireAdmin } from "@/lib/api-helpers";
 
 export async function GET() {
   const { errorResponse } = await requireAdmin();
   if (errorResponse) return errorResponse;
+
+  await connectDB();
 
   const now = new Date();
   const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -13,58 +17,61 @@ export async function GET() {
   sevenDaysAgo.setDate(now.getDate() - 6);
   sevenDaysAgo.setHours(0, 0, 0, 0);
 
-  const [
-    totalAgg,
-    monthAgg,
-    todayAgg,
-    last7DaysOrders,
-    recentOrders,
-    lowStockVariants,
-    topItems,
-  ] = await Promise.all([
-    prisma.order.aggregate({
-      where: { orderStatus: { not: "CANCELLED" } },
-      _sum: { total: true },
-      _count: { id: true },
-    }),
-    prisma.order.aggregate({
-      where: { orderStatus: { not: "CANCELLED" }, createdAt: { gte: startOfMonth } },
-      _sum: { total: true },
-    }),
-    prisma.order.aggregate({
-      where: { orderStatus: { not: "CANCELLED" }, createdAt: { gte: startOfToday } },
-      _sum: { total: true },
-    }),
-    prisma.order.findMany({
-      where: { orderStatus: { not: "CANCELLED" }, createdAt: { gte: sevenDaysAgo } },
-      select: { total: true, createdAt: true },
-    }),
-    prisma.order.findMany({
-      where: { orderStatus: { not: "CANCELLED" } },
-      select: {
-        id: true,
-        orderNumber: true,
-        orderStatus: true,
-        total: true,
-        createdAt: true,
-        user: { select: { name: true, email: true } },
-      },
-      orderBy: { createdAt: "desc" },
-      take: 8,
-    }),
-    prisma.productVariant.findMany({
-      where: { stock: { lte: 5 } },
-      include: { product: { select: { name: true, slug: true } } },
-      orderBy: { stock: "asc" },
-      take: 10,
-    }),
-    prisma.orderItem.groupBy({
-      by: ["productName"],
-      _sum: { quantity: true, price: true },
-      orderBy: { _sum: { quantity: "desc" } },
-      take: 5,
-    }),
-  ]);
+  const [kpiAgg, last7DaysOrders, recentOrdersDocs, lowStockProducts, topProductsAgg] =
+    await Promise.all([
+      Order.aggregate([
+        { $match: { orderStatus: { $ne: "CANCELLED" } } },
+        {
+          $group: {
+            _id: null,
+            totalRevenue: { $sum: "$total" },
+            totalOrders: { $sum: 1 },
+            monthRevenue: {
+              $sum: { $cond: [{ $gte: ["$createdAt", startOfMonth] }, "$total", 0] },
+            },
+            todayRevenue: {
+              $sum: { $cond: [{ $gte: ["$createdAt", startOfToday] }, "$total", 0] },
+            },
+          },
+        },
+      ]),
+      Order.find({
+        orderStatus: { $ne: "CANCELLED" },
+        createdAt: { $gte: sevenDaysAgo },
+      })
+        .select("total createdAt")
+        .lean(),
+      Order.find({ orderStatus: { $ne: "CANCELLED" } })
+        .select("orderNumber orderStatus total createdAt userId")
+        .populate("userId", "name email")
+        .sort({ createdAt: -1 })
+        .limit(8)
+        .lean(),
+      Product.find({ "variants.stock": { $lte: 5 } })
+        .select("name slug variants")
+        .limit(10)
+        .lean(),
+      Order.aggregate([
+        { $match: { orderStatus: { $ne: "CANCELLED" } } },
+        { $unwind: "$items" },
+        {
+          $group: {
+            _id: "$items.productName",
+            unitsSold: { $sum: "$items.quantity" },
+            revenue: { $sum: { $multiply: ["$items.price", "$items.quantity"] } },
+          },
+        },
+        { $sort: { unitsSold: -1 } },
+        { $limit: 5 },
+      ]),
+    ]);
+
+  const kpis = kpiAgg[0] || {
+    todayRevenue: 0,
+    monthRevenue: 0,
+    totalRevenue: 0,
+    totalOrders: 0,
+  };
 
   const dailyTotals = new Map();
   for (const o of last7DaysOrders) {
@@ -81,20 +88,44 @@ export async function GET() {
     salesChart.push({ label, revenue: dailyTotals.get(dayStr) || 0 });
   }
 
+  const lowStockVariants = [];
+  for (const p of lowStockProducts) {
+    for (const v of p.variants || []) {
+      if (v.stock <= 5) {
+        lowStockVariants.push({
+          id: v._id.toString(),
+          size: v.size,
+          colorName: v.colorName,
+          sku: v.sku,
+          stock: v.stock,
+          product: { name: p.name, slug: p.slug },
+        });
+      }
+    }
+  }
+  lowStockVariants.sort((a, b) => a.stock - b.stock);
+
   return NextResponse.json({
     kpis: {
-      todayRevenue: todayAgg._sum.total || 0,
-      monthRevenue: monthAgg._sum.total || 0,
-      totalRevenue: totalAgg._sum.total || 0,
-      totalOrders: totalAgg._count.id || 0,
+      todayRevenue: kpis.todayRevenue || 0,
+      monthRevenue: kpis.monthRevenue || 0,
+      totalRevenue: kpis.totalRevenue || 0,
+      totalOrders: kpis.totalOrders || 0,
     },
     salesChart,
-    topProducts: topItems.map((t) => ({
-      name: t.productName,
-      unitsSold: t._sum.quantity || 0,
-      revenue: (t._sum.price || 0) * (t._sum.quantity || 0),
+    topProducts: topProductsAgg.map((t) => ({
+      name: t._id,
+      unitsSold: t.unitsSold,
+      revenue: t.revenue,
     })),
-    lowStockVariants,
-    recentOrders,
+    lowStockVariants: lowStockVariants.slice(0, 10),
+    recentOrders: recentOrdersDocs.map((o) => ({
+      id: o._id.toString(),
+      orderNumber: o.orderNumber,
+      orderStatus: o.orderStatus,
+      total: o.total,
+      createdAt: o.createdAt,
+      user: o.userId ? { name: o.userId.name, email: o.userId.email } : null,
+    })),
   });
 }
