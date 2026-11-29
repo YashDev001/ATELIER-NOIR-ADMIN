@@ -6,6 +6,7 @@ import AdminShell from "@/components/admin/AdminShell";
 import { Button } from "@/components/ui/Button";
 import { Input, Select } from "@/components/ui/Input";
 import { Badge } from "@/components/ui/Badge";
+import { REGEX } from "@/lib/validators";
 
 export default function AdminMarketingPage() {
   const [coupons, setCoupons] = useState([]);
@@ -40,6 +41,10 @@ export default function AdminMarketingPage() {
 
   const createCoupon = async (e) => {
     e.preventDefault();
+    if (!REGEX.COUPON.test(couponForm.code.trim().toUpperCase())) {
+      alert("Coupon code must be 3–20 alphanumeric characters (A–Z, 0–9, _, -).");
+      return;
+    }
     const res = await fetch("/api/coupons", {
       method: "POST",
       headers: { "Content-Type": "application/json" },

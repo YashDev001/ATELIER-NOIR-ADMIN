@@ -6,6 +6,7 @@ import AdminShell from "@/components/admin/AdminShell";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Badge } from "@/components/ui/Badge";
+import { REGEX } from "@/lib/validators";
 
 export default function AdminCategoriesPage() {
   const [categories, setCategories] = useState([]);
@@ -42,6 +43,14 @@ export default function AdminCategoriesPage() {
   const handleCreate = async (e) => {
     e.preventDefault();
     setError("");
+    if (!REGEX.NAME.test(form.name.trim())) {
+      setError("Category name must be 2–60 letters.");
+      return;
+    }
+    if (form.slug?.trim() && !REGEX.SLUG.test(form.slug.trim().toUpperCase())) {
+      setError("Slug must contain only letters, numbers, and hyphens.");
+      return;
+    }
     const res = await fetch("/api/categories", {
       method: "POST",
       headers: { "Content-Type": "application/json" },

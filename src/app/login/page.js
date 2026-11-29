@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
+import { REGEX } from "@/lib/validators";
 
 export default function AdminLoginPage() {
   const router = useRouter();
@@ -16,6 +17,14 @@ export default function AdminLoginPage() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (!REGEX.EMAIL.test(email.trim())) {
+      setError("Please enter a valid administrator email.");
+      return;
+    }
+    if (!password || password.length < 6) {
+      setError("Password must be at least 6 characters.");
+      return;
+    }
     setLoading(true);
     setError("");
     const res = await signIn("credentials", {
