@@ -7,6 +7,7 @@ import { signOut, useSession } from "next-auth/react";
 import {
   LayoutDashboard,
   Package,
+  FolderTree,
   ShoppingCart,
   Megaphone,
   Users,
@@ -26,6 +27,7 @@ const LINKS = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard },
   { href: "/orders", label: "Orders", icon: ShoppingCart },
   { href: "/products", label: "Products", icon: Package },
+  { href: "/categories", label: "Categories", icon: FolderTree },
   { href: "/customers", label: "Customers", icon: Users },
   { href: "/marketing", label: "Marketing", icon: Megaphone },
   { href: "/settings", label: "CMS & Email", icon: Settings },
@@ -38,6 +40,10 @@ export default function AdminShell({ title, subtitle, actions, children }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [darkMode, setDarkMode] = useState(false);
   const storeUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
+
+  useEffect(() => {
+    setMobileOpen(false);
+  }, [pathname]);
 
   useEffect(() => {
     try {
@@ -64,9 +70,9 @@ export default function AdminShell({ title, subtitle, actions, children }) {
   const currentNav = LINKS.find((l) => l.href === pathname) || LINKS[0];
 
   const SidebarInner = ({ isMobile = false }) => (
-    <div className="flex h-full flex-col justify-between bg-white dark:bg-[#111827]">
-      <div>
-        <div className="flex h-16 items-center justify-between border-b border-[#E5E7EB] px-4 dark:border-[#1F2937]">
+    <div className="flex h-full flex-col justify-between overflow-hidden bg-white dark:bg-[#111827]">
+      <div className="flex min-h-0 flex-1 flex-col">
+        <div className="flex h-16 shrink-0 items-center justify-between border-b border-[#E5E7EB] px-4 dark:border-[#1F2937]">
           {(!collapsed || isMobile) && (
             <div className="flex items-center gap-2.5 overflow-hidden">
               <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#4F46E5] text-xs font-bold text-white">
@@ -86,7 +92,9 @@ export default function AdminShell({ title, subtitle, actions, children }) {
             <button
               onClick={() => setCollapsed(!collapsed)}
               aria-label="Toggle sidebar"
-              className="rounded-lg p-1.5 text-[#6B7280] transition hover:bg-[#F3F4F6] hover:text-[#111827] dark:text-[#9CA3AF] dark:hover:bg-[#1F2937] dark:hover:text-white"
+              className={`rounded-lg p-1.5 text-[#6B7280] transition hover:bg-[#F3F4F6] hover:text-[#111827] dark:text-[#9CA3AF] dark:hover:bg-[#1F2937] dark:hover:text-white ${
+                collapsed ? "mx-auto" : ""
+              }`}
             >
               {collapsed ? (
                 <PanelLeftOpen className="h-4 w-4" />
@@ -97,6 +105,7 @@ export default function AdminShell({ title, subtitle, actions, children }) {
           ) : (
             <button
               onClick={() => setMobileOpen(false)}
+              aria-label="Close navigation menu"
               className="rounded-lg p-1.5 text-[#6B7280] hover:bg-[#F3F4F6] dark:text-[#9CA3AF] dark:hover:bg-[#1F2937]"
             >
               <X className="h-5 w-5" />
@@ -104,7 +113,7 @@ export default function AdminShell({ title, subtitle, actions, children }) {
           )}
         </div>
 
-        <nav className="space-y-1 p-3">
+        <nav className="flex-1 space-y-1 overflow-y-auto p-3">
           {LINKS.map((item) => {
             const Icon = item.icon;
             const active = pathname === item.href;
@@ -128,11 +137,12 @@ export default function AdminShell({ title, subtitle, actions, children }) {
         </nav>
       </div>
 
-      <div className="border-t border-[#E5E7EB] p-3 dark:border-[#1F2937]">
+      <div className="shrink-0 border-t border-[#E5E7EB] p-3 dark:border-[#1F2937]">
         <a
           href={storeUrl}
           target="_blank"
           rel="noreferrer"
+          title={collapsed && !isMobile ? "View Storefront" : undefined}
           className={`flex items-center gap-3 rounded-lg px-3 py-2 text-xs font-medium text-[#4B5563] transition hover:bg-[#F3F4F6] hover:text-[#111827] dark:text-[#9CA3AF] dark:hover:bg-[#1F2937] dark:hover:text-white ${
             collapsed && !isMobile ? "justify-center px-2" : ""
           }`}
@@ -142,6 +152,7 @@ export default function AdminShell({ title, subtitle, actions, children }) {
         </a>
         <button
           onClick={() => signOut({ callbackUrl: "/login" })}
+          title={collapsed && !isMobile ? "Sign Out" : undefined}
           className={`mt-1 flex w-full items-center gap-3 rounded-lg px-3 py-2 text-xs font-medium text-[#DC2626] transition hover:bg-[#FEF2F2] dark:text-[#F87171] dark:hover:bg-[#DC2626]/15 ${
             collapsed && !isMobile ? "justify-center px-2" : ""
           }`}
@@ -155,41 +166,41 @@ export default function AdminShell({ title, subtitle, actions, children }) {
 
   return (
     <div className="min-h-screen bg-[#FAFAFA] dark:bg-[#0B0F19]">
-      {/* Fixed Left Sidebar (Desktop) */}
+      {/* Fixed Left Sidebar (Tablet md+ & Desktop) */}
       <aside
-        className={`no-print fixed inset-y-0 left-0 z-40 hidden border-r border-[#E5E7EB] bg-white transition-all duration-200 dark:border-[#1F2937] dark:bg-[#111827] lg:block ${
+        className={`no-print fixed inset-y-0 left-0 z-40 hidden h-dvh border-r border-[#E5E7EB] bg-white transition-all duration-200 dark:border-[#1F2937] dark:bg-[#111827] md:block ${
           collapsed ? "w-16" : "w-64"
         }`}
       >
         <SidebarInner />
       </aside>
 
-      {/* Mobile Drawer */}
+      {/* Mobile Drawer (< md) */}
       {mobileOpen && (
-        <div className="fixed inset-0 z-50 flex lg:hidden">
+        <div className="fixed inset-0 z-50 flex md:hidden">
           <div
             onClick={() => setMobileOpen(false)}
             className="fixed inset-0 bg-black/50 backdrop-blur-xs"
           />
-          <aside className="relative z-10 h-full w-64 shadow-2xl">
+          <aside className="relative z-10 h-dvh w-72 max-w-[82vw] shadow-2xl">
             <SidebarInner isMobile />
           </aside>
         </div>
       )}
 
-      {/* Main Content Area offset by fixed sidebar */}
+      {/* Main Content Area offset by fixed sidebar on md+ */}
       <div
         className={`flex min-h-screen flex-col transition-all duration-200 ${
-          collapsed ? "lg:pl-16" : "lg:pl-64"
+          collapsed ? "md:pl-16" : "md:pl-64"
         }`}
       >
         {/* Top Header Bar */}
-        <header className="no-print sticky top-0 z-30 flex h-16 items-center justify-between border-b border-[#E5E7EB] bg-white/95 px-4 backdrop-blur-md dark:border-[#1F2937] dark:bg-[#111827]/95 sm:px-8">
+        <header className="no-print sticky top-0 z-30 flex h-16 items-center justify-between border-b border-[#E5E7EB] bg-white/95 px-4 backdrop-blur-md dark:border-[#1F2937] dark:bg-[#111827]/95 sm:px-6 lg:px-8">
           <div className="flex items-center gap-3">
             <button
               onClick={() => setMobileOpen(true)}
               aria-label="Open menu"
-              className="rounded-lg p-2 text-[#4B5563] hover:bg-[#F3F4F6] dark:text-[#9CA3AF] dark:hover:bg-[#1F2937] lg:hidden"
+              className="rounded-lg p-2 text-[#4B5563] hover:bg-[#F3F4F6] dark:text-[#9CA3AF] dark:hover:bg-[#1F2937] md:hidden"
             >
               <Menu className="h-5 w-5" />
             </button>
@@ -225,8 +236,8 @@ export default function AdminShell({ title, subtitle, actions, children }) {
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-8">
-          <div className="no-print mb-8 flex flex-wrap items-end justify-between gap-4">
+        <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+          <div className="no-print mb-6 flex flex-wrap items-end justify-between gap-4 sm:mb-8">
             <div>
               {subtitle && (
                 <p className="text-xs font-semibold uppercase tracking-wider text-[#4F46E5] dark:text-[#A5B4FC]">

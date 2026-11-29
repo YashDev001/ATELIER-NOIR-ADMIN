@@ -25,6 +25,12 @@ const EMPTY_FORM = {
 
 export default function AdminProductsPage() {
   const [products, setProducts] = useState([]);
+  const [categories, setCategories] = useState([
+    { slug: "MEN", name: "MEN" },
+    { slug: "WOMEN", name: "WOMEN" },
+    { slug: "STREETWEAR", name: "STREETWEAR" },
+    { slug: "ACCESSORIES", name: "ACCESSORIES" },
+  ]);
   const [search, setSearch] = useState("");
   const [statusTab, setStatusTab] = useState("ALL");
   const [modalOpen, setModalOpen] = useState(false);
@@ -34,13 +40,21 @@ export default function AdminProductsPage() {
   const [imageUrlInput, setImageUrlInput] = useState("");
   const [uploading, setUploading] = useState(false);
 
-  const loadProducts = async () => {
-    const res = await fetch("/api/products");
+  const loadProducts = async (signal) => {
+    const res = await fetch("/api/products", { signal });
     if (res.ok) setProducts((await res.json()).products || []);
   };
 
   useEffect(() => {
-    loadProducts();
+    const controller = new AbortController();
+    loadProducts(controller.signal).catch(() => {});
+    fetch("/api/categories", { signal: controller.signal })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.categories?.length) setCategories(d.categories);
+      })
+      .catch(() => {});
+    return () => controller.abort();
   }, []);
 
   const openCreate = () => {
@@ -180,8 +194,56 @@ export default function AdminProductsPage() {
         </div>
       </div>
 
-      {/* Table */}
-      <div className="overflow-x-auto rounded-xl border border-[#E5E7EB] bg-white shadow-2xs">
+      {/* Mobile Cards */}
+      <div className="space-y-3 md:hidden">
+        {filtered.map((p) => {
+          const totalStock = p.variants.reduce((s, v) => s + v.stock, 0);
+          return (
+            <div
+              key={p.id}
+              className="flex items-center justify-between gap-3 rounded-xl border border-[#E5E7EB] bg-white p-3.5 shadow-2xs"
+            >
+              <div className="flex min-w-0 items-center gap-3">
+                <img
+                  src={p.images?.[0] || "https://via.placeholder.com/48"}
+                  alt=""
+                  className="h-14 w-12 shrink-0 rounded-lg border border-[#E5E7EB] object-cover"
+                />
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-semibold text-[#111827]">{p.name}</p>
+                  <p className="tabular-nums text-xs text-[#6B7280]">
+                    {formatPrice(p.price)} &middot; {totalStock} in stock
+                  </p>
+                  <div className="mt-1">
+                    <button onClick={() => toggleStatus(p)}>
+                      <Badge variant={p.status === "ACTIVE" ? "success" : "secondary"}>
+                        {p.status}
+                      </Badge>
+                    </button>
+                  </div>
+                </div>
+              </div>
+              <div className="flex shrink-0 items-center gap-1">
+                <button
+                  onClick={() => openEdit(p)}
+                  className="rounded-lg p-2 text-[#4B5563] hover:bg-[#EEF2FF] hover:text-[#4F46E5]"
+                >
+                  <Edit2 className="h-4 w-4" />
+                </button>
+                <button
+                  onClick={() => deleteProduct(p.id)}
+                  className="rounded-lg p-2 text-[#6B7280] hover:bg-[#FEF2F2] hover:text-[#DC2626]"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Desktop Table */}
+      <div className="hidden overflow-x-auto rounded-xl border border-[#E5E7EB] bg-white shadow-2xs md:block">
         <table className="w-full border-collapse text-left text-sm">
           <thead className="sticky top-0 border-b border-[#E5E7EB] bg-[#F9FAFB] text-xs font-semibold uppercase tracking-wider text-[#6B7280]">
             <tr>
@@ -292,10 +354,11 @@ export default function AdminProductsPage() {
                   value={form.category}
                   onChange={(e) => setForm({ ...form, category: e.target.value })}
                 >
-                  <option value="MEN">MEN</option>
-                  <option value="WOMEN">WOMEN</option>
-                  <option value="STREETWEAR">STREETWEAR</option>
-                  <option value="ACCESSORIES">ACCESSORIES</option>
+                  {categories.map((c) => (
+                    <option key={c.slug} value={c.slug}>
+                      {c.name} ({c.slug})
+                    </option>
+                  ))}
                 </Select>
               </div>
             </div>
@@ -450,7 +513,7 @@ export default function AdminProductsPage() {
             </div>
             <div className="space-y-2">
               {form.variants.map((v, idx) => (
-                <div key={idx} className="grid grid-cols-5 gap-2">
+                <div key={idx} className="grid grid-cols-2 gap-2 sm:grid-cols-5">
                   <Input
                     placeholder="Size"
                     value={v.size}

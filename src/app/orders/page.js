@@ -123,8 +123,58 @@ export default function AdminOrdersPage() {
         </div>
       </div>
 
-      {/* Table */}
-      <div className="overflow-x-auto rounded-xl border border-[#E5E7EB] bg-white shadow-2xs">
+      {/* Mobile Cards */}
+      <div className="space-y-3 md:hidden">
+        {visibleOrders.map((o) => (
+          <div
+            key={o.id}
+            className="rounded-xl border border-[#E5E7EB] bg-white p-4 shadow-2xs space-y-3"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <p className="text-sm font-bold text-[#111827]">#{o.orderNumber}</p>
+                <p className="text-xs text-[#6B7280]">
+                  {o.user?.name || "Customer"} &middot;{" "}
+                  {new Date(o.createdAt).toLocaleDateString("en-IN")}
+                </p>
+              </div>
+              <span className="tabular-nums text-sm font-bold text-[#111827]">
+                {formatPrice(o.total)}
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant={STATUS_VARIANT[o.orderStatus] || "secondary"}>
+                {o.orderStatus.replace(/_/g, " ")}
+              </Badge>
+              <Badge variant="secondary">
+                {o.paymentMethod} ({o.paymentStatus})
+              </Badge>
+              {o.returnStatus !== "NONE" && (
+                <Badge variant="warning">Return: {o.returnStatus}</Badge>
+              )}
+            </div>
+            <div className="flex items-center gap-2 border-t border-[#E5E7EB] pt-3">
+              <Button
+                variant="outline"
+                size="sm"
+                className="flex-1"
+                onClick={() => openOrderModal(o)}
+              >
+                <SlidersHorizontal className="h-3.5 w-3.5" /> Manage Order
+              </Button>
+              <Link
+                href={`/order-invoice/${o.id}`}
+                className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[#E5E7EB] bg-white px-3 text-xs font-medium text-[#374151]"
+              >
+                <Printer className="h-3.5 w-3.5" /> Invoice
+              </Link>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Desktop Table */}
+      <div className="hidden overflow-x-auto rounded-xl border border-[#E5E7EB] bg-white shadow-2xs md:block">
         <table className="w-full border-collapse text-left text-sm">
           <thead className="sticky top-0 border-b border-[#E5E7EB] bg-[#F9FAFB] text-xs font-semibold uppercase tracking-wider text-[#6B7280]">
             <tr>

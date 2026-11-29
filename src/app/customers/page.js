@@ -43,7 +43,34 @@ export default function AdminCustomersPage() {
         </div>
       </div>
 
-      <div className="overflow-x-auto rounded-xl border border-[#E5E7EB] bg-white shadow-2xs">
+      {/* Mobile Cards */}
+      <div className="space-y-3 md:hidden">
+        {filtered.map((c) => (
+          <div
+            key={c.id}
+            className="rounded-xl border border-[#E5E7EB] bg-white p-4 shadow-2xs space-y-2"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <p className="truncate text-sm font-semibold text-[#111827]">
+                  {c.name || "Unnamed"}
+                </p>
+                <p className="truncate text-xs text-[#6B7280]">{c.email}</p>
+              </div>
+              <Badge variant={c.role === "ADMIN" ? "brand" : "secondary"}>{c.role}</Badge>
+            </div>
+            <div className="flex items-center justify-between border-t border-[#E5E7EB] pt-2 text-xs text-[#6B7280]">
+              <span className="tabular-nums">{c.orderCount} orders</span>
+              <span className="tabular-nums font-semibold text-[#111827]">
+                {formatPrice(c.totalSpend)}
+              </span>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Desktop Table */}
+      <div className="hidden overflow-x-auto rounded-xl border border-[#E5E7EB] bg-white shadow-2xs md:block">
         <table className="w-full border-collapse text-left text-sm">
           <thead className="sticky top-0 border-b border-[#E5E7EB] bg-[#F9FAFB] text-xs font-semibold uppercase tracking-wider text-[#6B7280]">
             <tr>

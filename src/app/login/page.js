@@ -28,8 +28,7 @@ export default function AdminLoginPage() {
     if (res?.error) {
       setError(res.error);
     } else {
-      router.push("/");
-      router.refresh();
+      window.location.href = "/";
     }
   };
 
